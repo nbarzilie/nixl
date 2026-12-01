@@ -154,7 +154,7 @@ Build release binaries, then run `bench/target.sh` on the storage node and `benc
 Run formatting and lint checks from `runtime/store`:
 
 ```bash
-cargo fmt --all -- --check
+cargo fmt -- --check
 cargo clippy --workspace --all-targets --locked --no-deps -- -D warnings
 ```
 
