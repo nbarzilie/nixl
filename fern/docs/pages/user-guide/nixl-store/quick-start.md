@@ -3,18 +3,18 @@ title: Quick Start
 description: Start the services and store and read a value through the Python bindings.
 ---
 
-This walkthrough starts a Manager, one NSClient and a Python application on a Linux x86_64 node. It uses CPU DRAM and UCX. NIXL Store is planned to ship in the NIXL wheel after release. This walkthrough uses a source build from `runtime/store` in your NIXL checkout. Use separate terminals for the two services and the application.
+This walkthrough starts a Manager, one NSClient and a Python application on a Linux x86_64 node. It uses CPU DRAM and UCX. The Python wheel installs the application bindings. Deploy and supervise the Manager and NSClient binaries separately. This walkthrough builds the services and Python package from `runtime/store` in your NIXL checkout. Use separate terminals for the two services and the application.
 
 ## Install
 
-Install Rust and the system prerequisites from the [Developer Guide](/nixl/developer-guide/nixl-store). Build NIXL with UCX from the same checkout as described in [Building with NIXL](/nixl/developer-guide/nixl-store#building-with-nixl), and set the library and plugin paths to that installation. Then build Store and its Python package:
+Install Rust and the system prerequisites from the [Developer Guide](/nixl/developer-guide/nixl-store). Build NIXL with UCX from the same checkout as described in [Building with NIXL](/nixl/developer-guide/nixl-store#building-with-nixl), and set the library and plugin paths to that installation. Then build Store and its Python package. This example uses CPython 3.12 on x86_64; use the matching wheel for your interpreter and architecture:
 
 ```bash
 cargo build --workspace --locked
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r python/requirements-dev.txt
 .venv/bin/maturin build --release --locked --compatibility linux --interpreter .venv/bin/python --out target/python-wheels
-.venv/bin/python -m pip install --no-deps target/python-wheels/nixl_store-0.1.0-cp312-cp312-linux_x86_64.whl
+.venv/bin/python -m pip install target/python-wheels/nixl_store-0.1.0-cp312-cp312-linux_x86_64.whl
 ```
 
 Export the same library paths in the NSClient terminal. Installing the wheel installs the application library; it does not start either service. The NSClient uses the NIXL/UCX libraries from the same checkout.

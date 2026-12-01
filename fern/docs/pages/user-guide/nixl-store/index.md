@@ -20,7 +20,7 @@ You connect through a small library API and identify objects by namespace and ke
 - **Safe reclamation** - Clear removes a binding before reclaiming memory held by active readers.
 - **Shared memory** - Applications attach to the node's pre-registered staging pool.
 - **Application-controlled copy** - Use the built-in CPU copy, register a function or select a per-call write or read callback.
-- **Rust and Python bindings** - Embed NSConnector in Rust or use the Python package on Linux x86_64 with CPython 3.12.
+- **Rust and Python bindings** - Embed NSConnector in Rust or use the Python package on Linux with conventional CPython 3.10 through 3.14.
 
 <Tip>
 You do not register store memory or count remote readers yourself. The node process and Manager coordinate these lifetimes. See [Architecture](/nixl/user-guide/nixl-store/architecture).

@@ -7,9 +7,9 @@ This page covers the Rust workspace in `runtime/store`: building services, runni
 
 ## Prerequisites
 
-The services and Rust connector require Linux. The Python package targets Linux x86_64. The Rust services and direct connector API have no x86_64-specific build restriction, but aarch64 builds and runtime behavior are not yet validated by this guide. The workspace uses Rust edition 2024 and pins Rust 1.95.0. Install a C toolchain, `clang` and `libclang-dev` for bindgen. The types crate obtains protoc through `protoc-bin-vendored`; a separate system protoc installation is not required.
+The services and Rust connector require Linux. The workspace uses Rust edition 2024 and pins Rust 1.95.0. Install a C toolchain, `clang` and `libclang-dev` for bindgen. The types crate obtains protoc through `protoc-bin-vendored`; a separate system protoc installation is not required.
 
-Python builds require CPython 3.12 with development headers and venv support. Install the project's `python/requirements-dev.txt` into a virtual environment for maturin and test tools. The extension's current package metadata selects Python 3.12.
+The Python bindings support conventional CPython 3.10 through 3.14 on Linux. Installed-wheel compatibility tests cover x86_64 and aarch64 using `manylinux_2_28`. Full real-service acceptance covers CPython 3.12 on Linux x86_64 with CPU DRAM. Install development headers and venv support for your interpreter, then install `python/requirements-dev.txt` into a virtual environment for build and test tools.
 
 NIXL Store is compatible with the NIXL version it is released with. Store and NIXL versions advance together; compatibility testing covers the colocated release, not every combination of versions. The CPU DRAM path uses UCX between data nodes and does not require a GPU. See [UCX](/nixl/user-guide/backend-selection/ucx) for transport setup.
 
@@ -45,6 +45,8 @@ The Manager protocol lives in `crates/types/proto/manager.proto` and is compiled
 
 ## Building
 
+This example builds for CPython 3.12 on Linux x86_64. Use a supported interpreter and install the wheel produced for your interpreter and architecture.
+
 ```bash
 cargo build --workspace --locked
 cargo build --locked -p nixl-store-manager
@@ -52,7 +54,7 @@ cargo build --release --locked
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r python/requirements-dev.txt
 .venv/bin/maturin build --release --locked --compatibility linux --interpreter .venv/bin/python --out target/python-wheels
-.venv/bin/python -m pip install --no-deps target/python-wheels/nixl_store-0.1.0-cp312-cp312-linux_x86_64.whl
+.venv/bin/python -m pip install target/python-wheels/nixl_store-0.1.0-cp312-cp312-linux_x86_64.whl
 ```
 
 Use debug builds for development and release builds for benchmarks. Service binaries land in `target/debug` or `target/release`. Maturin enables the extension's `extension-module` feature through `pyproject.toml`. For an editable development installation, activate the virtual environment and run `maturin develop --release --locked` instead of building and installing a wheel.
@@ -78,6 +80,13 @@ Run these in separate terminals, with the runtime paths exported for the NSClien
 | NSClient | `--manager` | `127.0.0.1:50051` |
 | NSClient | `--socket` | No default |
 | NSClient | `--shutdown-grace` | `10` seconds |
+| Manager and NSClient | `--read-ahead-bytes` | `32768` bytes |
+| Manager and NSClient | `--send-batch-bytes` | `32768` bytes |
+| Manager and NSClient | `--send-batch-frames` | `32` frames |
+| Manager and NSClient | `--receive-batch-frames` | `32` frames |
+| Manager | `--max-global-slots-per-peer` | `1048576` |
+
+Read-ahead buffers incoming TCP data; send batching limits bytes and frames per batch. Receive batching limits frames handled before polling other work. The Global slot limit bounds slot indices per peer.
 
 Set the connector socket path with `--socket PATH` or the top-level `socket` key in the TOML file. Startup fails if neither is set. A command-line socket path overrides the file.
 
@@ -89,6 +98,10 @@ Save this configuration as `nsclient.toml` in `runtime/store`:
 manager = "127.0.0.1:50051"
 socket = "/tmp/nixl-store.sock"
 shutdown_grace = "10s"
+rpc_read_ahead_bytes = "32KiB"
+rpc_send_batch_bytes = "32KiB"
+rpc_send_batch_frames = 32
+rpc_receive_batch_frames = 32
 
 [staging]
 page_size = "standard"
@@ -150,11 +163,22 @@ For the complete workspace test suite, configure the colocated NIXL/UCX runtime 
 ```bash
 export NIXL_STORE_REQUIRE_NIXL=1
 cargo test --workspace --locked
-scripts/test-python-e2e.sh
-scripts/test-python-msrv.sh
 ```
 
-Cargo runs unit and integration tests; append a test-name filter to select one. The NSClient binary integration test starts real services and exercises connector operations, callbacks and batches. Run it alone with `cargo test --locked -p nixl-store-nsclient --test binary`. Python end-to-end tests exercise the services through the bindings. The MSRV script checks the extension against the minimum supported Rust toolchain.
+Cargo runs unit and integration tests; append a test-name filter to select one. Run the NSClient binary integration test alone with `cargo test --locked -p nixl-store-nsclient --test binary`.
+
+```bash
+# Installed-wheel checks without the real service stack
+bash scripts/test-python-msrv.sh --suite=peer
+
+# Installed-wheel checks against real services and NIXL/UCX
+bash scripts/test-python-msrv.sh --suite=e2e
+
+# Combined Python binding acceptance
+bash scripts/test-python-bindings.sh
+```
+
+Each suite builds and installs a release wheel in a fresh environment. The peer suite tests connector/IPC behavior; end-to-end tests require NIXL/UCX and real services. Combined acceptance also checks types, native tests, formatting, Clippy, Ruff and Rust-only feature isolation.
 
 CI separates fast checks from native transfer coverage:
 
@@ -187,15 +211,23 @@ clear(key) -> Future[Status]
 size_query(key) -> int
 register_copy_fn(src_device, dst_device, fn: mem_copy_f | None) -> None
 BufferRef.from_buffer(obj)
-BufferRef.from_address(ptr, nbytes, device)
+BufferRef.from_address(ptr, nbytes, device=MemoryType.CPU_DRAM)
 mem_copy_f(dst: BufferRef, src: BufferRef, nbytes) -> Status
 ```
 
 A `Buffer` is a C-contiguous CPU buffer-protocol object or a `BufferRef`; reads require writable storage. `copy=None` uses the registered device-pair function or built-in copy. `copy=function` bypasses registration for that call. The function receives destination, source and byte count, and returns a status. It must finish synchronously, retain no callback buffer references and avoid reentry into the same connector.
 
-Successful put and upsert calls block until the key is visible to all consumers. Reads write at most the destination buffer's byte length (`nbytes`). `PutResult` includes status and an optional placement descriptor. `GetResult` includes status, destination state and bytes copied when complete. `SizeResult` includes status and optional size. Size-query failure raises `StoreError` with `.status`; it is not atomic with a later read. Clear returns a Future that resolves when the binding is invisible.
+`BufferRef.from_buffer(obj)` retains a C-contiguous buffer export and exposes its byte length through `nbytes`. `BufferRef.from_address` describes caller-owned memory without retaining its allocation. Keep that allocation valid through return, including exceptional return.
 
-Batches preserve input order with per-item results. Duplicate keys receive `DUPLICATE_KEY`; exceeding the batch limit raises `StoreError(INVALID_INPUT)` before submission. Overlapping read destinations raise `ValueError` without submission. These are admission rules, not a promise that a whole batch commits atomically.
+Successful put and upsert calls block until the key is visible to all consumers. Reads write at most the destination buffer's byte length (`nbytes`). `PutResult` includes status and an optional placement descriptor. `GetResult` includes status, destination state and bytes copied when complete. `SizeResult` includes status and optional size. Size-query failure raises `StoreError` with `.status`; it is not atomic with a later read. `clear` returns a Future; `COMPLETED` means the binding is invisible, while physical reclamation may finish later. `future.wait()` waits for the result; `wait(timeout=seconds)` returns `NOT_READY` if still pending, leaving the Future and operation active.
+
+Batches return ordered per-item results; every occurrence of a duplicate key receives `DUPLICATE_KEY`. Invalid batch sizes, unusable buffers and overlapping read destinations are rejected before submission. Batches are not atomic. See `runtime/store/docs/python-bindings.md` for detailed admission and buffer rules.
+
+The wheel includes type stubs and `py.typed`. `clear` returns `Future[Status]`; `clear_many` returns `Future[list[Status]]`. These generic forms are static annotations, not runtime subscripting. Use postponed annotations:
+
+```python
+from __future__ import annotations
+```
 
 | Status | Meaning |
 | --- | --- |
