@@ -25,7 +25,7 @@ Export the same library paths in the NSClient terminal. Installing the wheel ins
 ./target/debug/nixl-store-manager
 ```
 
-Wait for `Manager Global business service started`. The default control address is `127.0.0.1:50051`. Leave this terminal running while starting the NSClient.
+Wait for `Manager started`. The default control address is `127.0.0.1:50051`. Leave this terminal running while starting the NSClient.
 
 ## Start an NSClient
 

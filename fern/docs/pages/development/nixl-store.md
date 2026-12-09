@@ -102,13 +102,15 @@ rpc_read_ahead_bytes = "32KiB"
 rpc_send_batch_bytes = "32KiB"
 rpc_send_batch_frames = 32
 rpc_receive_batch_frames = 32
+allocator = "buddy"
 
 [staging]
 page_size = "standard"
 
-[[staging.classes]]
-count = 16
-size = "64KiB"
+[staging.buddy]
+length = "1MiB"
+min_buffer = "64KiB"
+max_buffer = "64KiB"
 
 [[global_segment]]
 length = "2MiB"
@@ -131,11 +133,11 @@ max_handshakes = 64
 ./target/debug/nixl-store-nsclient --config nsclient.toml
 ```
 
-This example provides sixteen staging slots and one Global Segment. `[orchestration]` controls admission and transfer progress; `[listener]` controls connector attachment. The annotated `crates/nsclient/nsclient.example.toml` lists all supported keys and defaults. Command-line values override matching top-level keys. Unknown keys are rejected.
+This example uses the default buddy allocator with 1 MiB of staging, enough for sixteen 64 KiB buffers, and one Global Segment. `[orchestration]` controls admission and transfer progress; `[listener]` controls connector attachment. The annotated `crates/nsclient/nsclient.example.toml` lists all supported keys and defaults. Command-line values override matching top-level keys. Unknown keys are rejected.
 
-Sizes accept byte counts or `KiB`, `MiB`, `GiB` strings. Durations accept `s`, `ms`, `us`; page sizes accept `standard`, `2MiB`, `1GiB`. Each staging class requires a count and size; each Global Segment requires a length. Check both staging and storage limits when choosing the largest supported object.
+Sizes accept byte counts or `KiB`, `MiB`, `GiB` strings. Durations accept `s`, `ms`, `us`; page sizes accept `standard`, `2MiB`, `1GiB`. For fixed-size classes, set the top-level `allocator = "size_classes"` and replace `[staging.buddy]` with one `[[staging.classes]]` table per class, specifying `count` and `size`. Each Global Segment requires a length. Check both staging and storage limits when choosing the largest supported object.
 
-Wait for `Manager Global business service started` before attaching nodes. Confirm NSClient startup and attachment through its logs and a successful connector operation. Set `RUST_LOG=debug` to increase the tracing level; the default is `info`. Redirect process output when you need persistent logs.
+Wait for `Manager started` before attaching nodes. Confirm NSClient startup and attachment through its logs and a successful connector operation. Set `RUST_LOG=debug` to increase the tracing level; the default is `info`. Redirect process output when you need persistent logs.
 
 ### Running Across Multiple Nodes
 
@@ -184,11 +186,11 @@ CI separates fast checks from native transfer coverage:
 
 | Tier | Trigger | Coverage |
 | --- | --- | --- |
-| Fast gate - GitHub Actions | PR changes under `runtime/store/**` | Formatting, Clippy and unit tests from the Store workspace, without building NIXL/UCX or requiring `/build` |
-| Native suite - Jenkins | `/build` | Store NIXL/UCX tests and full end-to-end coverage against prebuilt NIXL and UCX libraries |
-| Cross-project smoke test | Regular `/build` on NIXL PRs | One Store end-to-end smoke test to detect integration breakage without the full Store suite |
+| Fast gate - GitHub Actions | Changes to Store, its in-tree Rust bindings dependency, or the Store workflow | Rust formatting, Clippy, workspace tests and installed-wheel Python peer tests |
+| Native smoke - Jenkins | `/build` on Store or NIXL core changes | Single-node put, get, clear and missing-key read against the checkout's NIXL and UCX build |
+| Full native suite (planned) | `/build` on Store changes | Native Store tests and multi-node coverage |
 
-The fast gate is planned in `.github/workflows/store-checks.yml`, with a feedback target of about two minutes. Native tests integrate with NIXL's Rust test harness. The CI toolchain uses Rust 1.95 for Store. Ordinary NIXL changes should use the Store smoke test rather than the entire Store suite.
+The smoke step runs in `nixl-ci-non-gpu` on x86_64 and aarch64. To exercise it locally from the repository root, run `runtime/store/scripts/test-native-smoke.sh <install-prefix>` on Linux with Rust 1.95, libclang and uv.
 
 ## Bindings
 
