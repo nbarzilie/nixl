@@ -186,7 +186,7 @@ CI separates fast checks from native transfer coverage:
 
 | Tier | Trigger | Coverage |
 | --- | --- | --- |
-| Fast gate - GitHub Actions | Changes to Store, its in-tree Rust bindings dependency, or the Store workflow | Rust formatting, Clippy, workspace tests and installed-wheel Python peer tests |
+| Fast gate - GitHub Actions | Changes to Store, its in-tree Rust bindings dependency, or the Store workflow | Rust workspace and installed-wheel Python peer checks. See [NIXL Store Checks](https://github.com/ai-dynamo/nixl/blob/main/.ci/docs/ci-overview.md#nixl-store-checks-store-checksyml) for the full list. |
 | Native smoke - Jenkins | `/build` on Store or NIXL core changes | Single-node put, get, clear and missing-key read against the checkout's NIXL and UCX build |
 | Full native suite (planned) | `/build` on Store changes | Native Store tests and multi-node coverage |
 
