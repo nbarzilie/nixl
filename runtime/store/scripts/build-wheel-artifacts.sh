@@ -27,6 +27,11 @@ fi
 # shellcheck source-path=SCRIPTDIR
 source "$(dirname "${BASH_SOURCE[0]}")/libdir.sh"
 libdir=$(libdir_for "$prefix" libnixl.so)
+header="$prefix/include/nixl_version.h"
+if [[ ! -f "$header" ]]; then
+    echo "Missing $header. Install the NIXL headers from this checkout." >&2
+    exit 1
+fi
 for library in libnixl_build.so libnixl_common.so; do
     if [[ ! -f "$libdir/$library" ]]; then
         echo "Missing $library under $prefix" >&2
@@ -62,6 +67,7 @@ mkdir -p -- "$parent"
 stage=$(mktemp -d -- "$parent/.store-build.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 export CARGO_TARGET_DIR="${NIXL_STORE_WHEEL_TARGET_DIR:-$stage/target}"
+install -D -m 644 "$header" "$stage/artifacts/nixl_version.h"
 cargo build --release --locked --bins -p nixl-store-manager -p nixl-store-nsclient
 install -D -m 755 -t "$stage/artifacts/bin" \
     "$CARGO_TARGET_DIR/release/nixl-store-manager" \

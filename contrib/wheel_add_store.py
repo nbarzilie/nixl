@@ -8,12 +8,25 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import zipfile
 from pathlib import Path
 
 from wheel_add_ucx_plugins import create_wheel, extract_wheel
+
+
+def write_build_info(header: Path, package: Path) -> None:
+    """Record the staged native installation used to compile NSClient."""
+    contents = header.read_text(encoding="utf-8")
+    lines = []
+    for key in ("NIXL_VERSION", "NIXL_GIT_HASH"):
+        match = re.search(rf'^#define {key} "([^"]+)"$', contents, re.MULTILINE)
+        if not match:
+            raise ValueError(f"Missing {key} in {header}")
+        lines.append(f"{key} = {match[1]!r}\n")
+    (package / "_build_info.py").write_text("".join(lines), encoding="utf-8")
 
 
 def add_store(wheel: Path, artifacts: Path, root: Path) -> None:
@@ -35,6 +48,7 @@ def add_store(wheel: Path, artifacts: Path, root: Path) -> None:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(archive.read(name))
 
+    write_build_info(artifacts / "nixl_version.h", package)
     binaries = package / "bin"
     shutil.copytree(artifacts / "bin", binaries)
 

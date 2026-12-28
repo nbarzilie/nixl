@@ -13,6 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+mod build_info;
+
 use std::error::Error;
 use std::io;
 use std::net::SocketAddr;
@@ -124,6 +126,11 @@ fn resolve(
 async fn main() -> ExitCode {
     abort_on_panic("nsclient");
     init_tracing("nsclient");
+    // Check before Clap handles --version, including in installed-wheel CI.
+    if let Err(reason) = build_info::check() {
+        eprintln!("{reason}. Reinstall matching NIXL components.");
+        return ExitCode::FAILURE;
+    }
     let args = Args::parse();
     info!(
         service = "nsclient",

@@ -32,6 +32,11 @@ def main() -> None:
     for service in ("nixl-store-manager", "nixl-store-nsclient"):
         subprocess.run([scripts / service, "--help"], check=True, timeout=30)
 
+    # NSClient checks the loaded libnixl_common before parsing --version.
+    subprocess.run(
+        [scripts / "nixl-store-nsclient", "--version"], check=True, timeout=30
+    )
+
     nsclient = package / "bin" / "nixl-store-nsclient"
     expected = site / ".nixl_cu13.mesonpy.libs" / "libnixl.so"
     plugin = expected.parent / "plugins" / "libplugin_UCX.so"

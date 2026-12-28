@@ -5,6 +5,7 @@
 from typing import Callable
 
 from ._asyncio import await_future as _await_future
+from ._compat import check_backend as _check_backend
 from ._native import (
     BufferRef,
     Connector,
@@ -20,6 +21,8 @@ from ._native import (
     Status,
     StoreError,
 )
+
+_check_backend(__name__)
 
 # The extension type installs the Python await adapter at import time.
 Future.__await__ = _await_future  # type: ignore[method-assign]
