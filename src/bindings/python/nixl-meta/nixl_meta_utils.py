@@ -22,6 +22,7 @@ import pathlib
 import pkgutil
 import re
 import sys
+import warnings
 from collections.abc import Iterator
 from typing import NamedTuple
 
@@ -31,7 +32,7 @@ _PROC_MAPS = "/proc/self/maps"
 _HIP_RUNTIME_LIBS = ("libamdhip64.so", "libhipfile.so")
 
 
-def detect_cuda_major() -> int | None:
+def detect_cuda_major(*, import_torch: bool = True) -> int | None:
     """CUDA major version used to select the nixl_cuXX backend wheel.
 
     Read from whichever CUDA stack the process has already imported, so that
@@ -70,6 +71,9 @@ def detect_cuda_major() -> int | None:
     version = major(_torch_cuda_version_from_disk())
     if version is not None:
         return version
+
+    if not import_torch:
+        return None
 
     # Last resort: import torch and use its official API. Slow.
     try:
@@ -337,22 +341,96 @@ def _torch_cuda_version_from_disk() -> str | None:
     return getattr(module, "cuda", None)
 
 
+def _cuda_torch_with_rocm_backends_error() -> ImportError | None:
+    """The error for a CUDA PyTorch next to ROCm-only NIXL backends, if that applies."""
+    rocm_backends = find_rocm_backends()
+    if not rocm_backends or find_cuda_backends():
+        return None
+    torch_cuda = detect_torch_cuda()
+    if torch_cuda is None:
+        return None
+    return ImportError(
+        f"found a CUDA build of PyTorch (CUDA {torch_cuda}) but only ROCm NIXL "
+        f"backends are installed ({', '.join(rocm_backends)}). NIXL for ROCm "
+        "needs AMD's ROCm build of PyTorch, which is not on PyPI: install it "
+        "in place of the CUDA build"
+    )
+
+
+def _installed(name: str) -> bool:
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ModuleNotFoundError as exc:
+        if exc.name != name:
+            raise
+        return False
+
+
+def select_backend(*, launcher: bool = False) -> str:
+    """Select the backend without importing it. Launchers need only its path."""
+    cuda_major = (
+        detect_cuda_major(import_torch=False) if launcher else detect_cuda_major()
+    )
+    if cuda_major is not None:
+        pip_name = f"nixl-cu{cuda_major}"
+        mod_name = f"nixl_cu{cuda_major}"
+        if _installed(mod_name):
+            return mod_name
+        wrong_torch = _cuda_torch_with_rocm_backends_error()
+        if wrong_torch is not None:
+            raise wrong_torch
+        raise ImportError(f"detected CUDA {cuda_major} but {pip_name} is not installed")
+    # No CUDA stack detected: pick the backend matching the ROCm version, unless
+    # a CUDA backend is installed, which keeps the selection below unchanged.
+    cuda_backends = find_cuda_backends()
+    rocm = None if cuda_backends else find_rocm()
+    rocm_backends = [] if cuda_backends else find_rocm_backends()
+    if rocm is not None:
+        mod_name = "nixl_rocm{}_{}".format(*rocm.version)
+        if _installed(mod_name):
+            if not launcher and mod_name in rocm_backends:
+                load_rocm(rocm)
+            return mod_name
+        if rocm_backends:
+            raise ImportError(
+                "detected ROCm {0}.{1} from {2} but no NIXL backend for it "
+                "is installed (backends installed: {3})".format(
+                    *rocm.version, rocm.source, ", ".join(rocm_backends)
+                )
+            )
+    elif rocm_backends:
+        warnings.warn(
+            "could not tell which ROCm install to select the NIXL backend for: "
+            "found none, or several versions side by side (set ROCM_PATH to "
+            "the one to use). Using the backend for the newest ROCm version, "
+            f"{rocm_backends[0]}",
+            RuntimeWarning,
+        )
+    # ROCm version unknown, or only the legacy backend: use whatever backend is
+    # installed.
+    backends = ("nixl_cu13", *rocm_backends, "nixl_rocm")
+    if rocm is not None or detect_rocm():
+        backends = (*rocm_backends, "nixl_rocm", "nixl_cu13")
+    for mod_name in backends:
+        if _installed(mod_name):
+            return mod_name
+    raise ImportError("No NIXL backend found (tried nixl_cu13, nixl_rocm)")
+
+
 def _run_store(name: str) -> None:
     try:
-        import nixl.runtime
+        backend = select_backend(launcher=True)
     except ImportError as exc:
         raise SystemExit(f"{name}: {exc}") from exc
-
-    binary = pathlib.Path(nixl.runtime.__path__[0]) / "store" / "bin" / name
-    if not binary.is_file():
-        backend = nixl.runtime._pkg.__name__
-        raise SystemExit(
-            f"{name}: selected NIXL backend {backend} does not include Store"
-        )
-    try:
-        os.execv(binary, [name, *sys.argv[1:]])
-    except OSError as exc:
-        raise SystemExit(f"{name}: cannot run {binary}: {exc}") from exc
+    spec = importlib.util.find_spec(backend)
+    if spec and spec.origin:
+        binary = pathlib.Path(spec.origin).parent / "runtime" / "store" / "bin" / name
+        if binary.is_file():
+            try:
+                os.execv(binary, [name, *sys.argv[1:]])
+            except OSError as exc:
+                raise SystemExit(f"{name}: cannot run {binary}: {exc}") from exc
+    raise SystemExit(f"{name}: selected NIXL backend {backend} does not include Store")
 
 
 def store_manager() -> None:

@@ -14,4 +14,6 @@ additional effect.
 For wheels built with `--build-nixl-store`, use `import nixl.runtime.store`.
 This is the supported Store import path. Backend-specific package names are
 private. The `nixl-store-manager` and `nixl-store-nsclient` commands run the
-services bundled with the selected backend.
+services bundled with the selected backend. On systems with multiple backends,
+the launchers select without importing PyTorch, so a Python process that has
+already loaded PyTorch may select a different backend.
