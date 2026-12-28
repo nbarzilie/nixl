@@ -18,6 +18,7 @@
 #include "configuration.h"
 #include "hostname.h"
 #include "nixl_log.h"
+#include "nixl_version.h"
 #include "nixl_log_file_sink.h"
 #include "scoped_fd.h"
 #include "absl/base/no_destructor.h"

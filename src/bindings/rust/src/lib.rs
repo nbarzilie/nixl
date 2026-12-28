@@ -704,3 +704,40 @@ impl NixlRegistration for SystemStorage {
 pub fn is_stub() -> bool {
     unsafe { nixl_capi_is_stub() }
 }
+
+/// NIXL release and optional source revision from a native build.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BuildInfo {
+    pub version: &'static str,
+    pub git_hash: Option<&'static str>,
+}
+
+impl BuildInfo {
+    /// Metadata from the headers used to compile the wrapper. Stubs and
+    /// installations predating nixl_version.h have no compile-time identity.
+    pub fn compiled() -> Option<Self> {
+        Self::read(false)
+    }
+
+    /// Metadata from the loaded libnixl_common, if it exports the getter.
+    pub fn loaded() -> Option<Self> {
+        Self::read(true)
+    }
+
+    fn read(loaded: bool) -> Option<Self> {
+        // SAFETY: The wrapper returns nulls or static, NUL-terminated strings
+        // owned by the wrapper or its linked libnixl_common dependency.
+        unsafe {
+            let info = bindings::nixl_capi_get_build_info(loaded);
+            if info.version.is_null() || info.git_hash.is_null() {
+                return None;
+            }
+            let version = CStr::from_ptr(info.version).to_str().ok()?;
+            let hash = CStr::from_ptr(info.git_hash).to_str().ok()?;
+            Some(Self {
+                version,
+                git_hash: (!matches!(hash, "" | "unknown")).then_some(hash),
+            })
+        }
+    }
+}

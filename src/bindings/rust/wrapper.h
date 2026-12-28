@@ -561,6 +561,15 @@ nixl_capi_get_xfer_trace_info(nixl_capi_agent_t agent,
                               nixl_capi_xfer_req_t req_hndl,
                               nixl_capi_xfer_trace_info_t info);
 
+typedef struct {
+    const char *version;
+    const char *git_hash;
+} nixl_capi_build_info_t;
+
+// Return static strings from the build headers or loaded library, or nulls if unavailable.
+nixl_capi_build_info_t
+nixl_capi_get_build_info(bool loaded);
+
 bool
 nixl_capi_is_stub();
 

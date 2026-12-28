@@ -19,6 +19,12 @@
 #include "nixl.h"
 #include "nixl_types.h"
 
+#if __has_include("nixl_version.h")
+#include "nixl_version.h"
+// An older libnixl_common may be loaded at runtime. Let the caller diagnose it.
+#pragma weak nixl_get_build_info
+#endif
+
 #include <cstdlib>
 #include <cstring>
 #include <exception>
@@ -2224,6 +2230,18 @@ nixl_capi_get_xfer_trace_info(nixl_capi_agent_t agent,
     catch (...) {
         return NIXL_CAPI_ERROR_BACKEND;
     }
+}
+
+nixl_capi_build_info_t
+nixl_capi_get_build_info(bool loaded) {
+#if __has_include("nixl_version.h")
+    if (!loaded) return {NIXL_VERSION, NIXL_GIT_HASH};
+    if (nixl_get_build_info) {
+        const auto info = nixl_get_build_info();
+        return {info.version, info.git_hash};
+    }
+#endif
+    return {};
 }
 
 bool

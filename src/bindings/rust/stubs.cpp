@@ -1053,6 +1053,12 @@ nixl_capi_get_xfer_trace_info(nixl_capi_agent_t agent,
     return real(agent, req_hndl, info);
 }
 
+// Stubs have no compile-time NIXL installation to compare against.
+nixl_capi_build_info_t
+nixl_capi_get_build_info(bool) {
+    return {};
+}
+
 // ---- Stub detection ----
 // Returns true if the real nixl library is NOT available at runtime.
 // Unlike other functions, this does NOT abort when the library is missing.

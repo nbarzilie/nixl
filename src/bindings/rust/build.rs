@@ -154,6 +154,8 @@ fn build_nixl(cc_builder: &mut cc::Build) -> anyhow::Result<()> {
         cc_builder.define("HAVE_ETCD", "1");
     }
 
+    println!("cargo:rerun-if-changed={nixl_include_path}/nixl_version.h");
+
     // Compile the wrapper C++ code
     cc_builder.try_compile("nixl_wrapper")?;
 
@@ -301,6 +303,8 @@ fn probe_cuda() {
 }
 
 fn main() {
+    println!("cargo:rerun-if-env-changed=NIXL_PREFIX");
+    println!("cargo:rerun-if-env-changed=NIXL_NO_STUBS_FALLBACK");
     // Check if we're building with stub API
     let use_stub_api = cfg!(feature = "stub-api");
 

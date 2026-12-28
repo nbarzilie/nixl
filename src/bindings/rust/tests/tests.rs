@@ -29,6 +29,21 @@ use env_guard::EnvGuard;
 
 mod common;
 use common::*;
+
+#[test]
+fn native_build_info_matches_installed_headers() {
+    let compiled = BuildInfo::compiled();
+    if !cfg!(feature = "stub-api")
+        && env::var("NIXL_NO_STUBS_FALLBACK").as_deref() == Ok("1")
+        && env::var_os("NIXL_PREFIX").is_some_and(|prefix| {
+            std::path::Path::new(&prefix).join("include/nixl_version.h").is_file()
+        })
+    {
+        assert!(compiled.is_some());
+    }
+    assert_eq!(compiled, BuildInfo::loaded());
+}
+
 // Helper function to create an agent with error handling
 fn create_test_agent(name: &str) -> Result<Agent, NixlError> {
     Agent::new(name)

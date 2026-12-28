@@ -35,9 +35,19 @@ nixl_common_deps = [
 git_hash = run_command('git', 'rev-parse', '--short=8', 'HEAD', check: false, capture: true)
 git_commit = git_hash.returncode() == 0 ? git_hash.stdout().strip() : 'unknown'
 
+version_header = configure_file(
+    input: 'nixl_version.h.in',
+    output: 'nixl_version.h',
+    configuration: {'NIXL_VERSION': meson.project_version(), 'NIXL_GIT_HASH': git_commit},
+)
+if get_option('install_headers')
+    install_headers(version_header, install_dir: prefix_inc)
+endif
+
 # Define a shared library for common utilities
 nixl_common_lib = shared_library('nixl_common',
     'hw_info.cpp',
+    'nixl_version.cpp',
     'nixl_log.cpp',
     'nixl_log_file_sink.cpp',
     'uuid_v4.cpp',
@@ -45,10 +55,6 @@ nixl_common_lib = shared_library('nixl_common',
     'nixl_duration.cpp',
     dependencies: nixl_common_deps,
     include_directories: [nixl_common_inc, nixl_inc_dirs],
-    cpp_args: [
-        '-DNIXL_VERSION="' + meson.project_version() + '"',
-        '-DNIXL_GIT_HASH="' + git_commit + '"'
-    ],
     install: true,
     # Finds the bundled libnixl_absl.so when loaded on its own, e.g. via LD_PRELOAD.
     install_rpath: absl_use_subproject ? '$ORIGIN' : '',

@@ -36,7 +36,7 @@ endif
 nixl_capi_inc = include_directories('../api/cpp', '../infra', '../core')
 shared_library('nixl_capi',
     sources: ['rust/wrapper.cpp'],
-    include_directories: [nixl_capi_inc],
+    include_directories: [nixl_capi_inc, nixl_common_inc],
     link_with: [nixl_lib, nixl_build_lib],
     dependencies: [declare_dependency(link_with: [nixl_lib, nixl_build_lib], include_directories: nixl_capi_inc)],
     install: true
