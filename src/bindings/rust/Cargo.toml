@@ -28,6 +28,8 @@ readme.workspace = true
 
 [features]
 stub-api = []
+# Advertise BuildInfo to downstream build scripts via DEP_NIXL_BUILD_INFO.
+nixl-build-info = []
 
 [dependencies]
 thiserror = { version = "2" }

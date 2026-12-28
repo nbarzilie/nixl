@@ -154,7 +154,14 @@ fn build_nixl(cc_builder: &mut cc::Build) -> anyhow::Result<()> {
         cc_builder.define("HAVE_ETCD", "1");
     }
 
-    println!("cargo:rerun-if-changed={nixl_include_path}/nixl_version.h");
+    // A missing rerun-if-changed path makes every build dirty. Watch the
+    // include directory on older installs so adding the header is detected.
+    let header = PathBuf::from(&nixl_include_path).join("nixl_version.h");
+    if header.is_file() {
+        println!("cargo:rerun-if-changed={}", header.display());
+    } else if std::path::Path::new(&nixl_include_path).is_dir() {
+        println!("cargo:rerun-if-changed={nixl_include_path}");
+    }
 
     // Compile the wrapper C++ code
     cc_builder.try_compile("nixl_wrapper")?;
@@ -305,6 +312,9 @@ fn probe_cuda() {
 fn main() {
     println!("cargo:rerun-if-env-changed=NIXL_PREFIX");
     println!("cargo:rerun-if-env-changed=NIXL_NO_STUBS_FALLBACK");
+    #[cfg(feature = "nixl-build-info")]
+    println!("cargo::metadata=build_info=1");
+
     // Check if we're building with stub API
     let use_stub_api = cfg!(feature = "stub-api");
 

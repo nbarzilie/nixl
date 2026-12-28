@@ -36,7 +36,9 @@ fn native_build_info_matches_installed_headers() {
     if !cfg!(feature = "stub-api")
         && env::var("NIXL_NO_STUBS_FALLBACK").as_deref() == Ok("1")
         && env::var_os("NIXL_PREFIX").is_some_and(|prefix| {
-            std::path::Path::new(&prefix).join("include/nixl_version.h").is_file()
+            std::path::Path::new(&prefix)
+                .join("include/nixl_version.h")
+                .is_file()
         })
     {
         assert!(compiled.is_some());
