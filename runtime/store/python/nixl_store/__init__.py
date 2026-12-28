@@ -42,3 +42,11 @@ __all__ = [
     "SizeResult",
     "Status",
 ]
+
+# PyO3's class declarations name the standalone package. Use the public
+# runtime name for introspection even when the backend was imported directly.
+if __name__.endswith(".runtime.store"):
+    for _name in __all__:
+        _item = globals()[_name]
+        if isinstance(_item, type):
+            _item.__module__ = "nixl.runtime.store._native"

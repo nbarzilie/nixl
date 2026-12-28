@@ -734,3 +734,33 @@ def test_no_backend_with_rocm_detected(env):
     with pytest.raises(ImportError) as excinfo:
         selected_backend()
     assert str(excinfo.value) == NO_BACKEND_MESSAGE
+
+
+@pytest.mark.parametrize("service", ["manager", "nsclient"])
+def test_store_launcher_runs_selected_backend(env, monkeypatch, service):
+    for backend in ("nixl_cu13", "nixl_rocm10_1"):
+        add_backend(env, backend)
+    monkeypatch.setattr(env.utils, "detect_cuda_major", env.real_detect_cuda_major)
+    monkeypatch.setattr(env.utils, "_torch_cuda_version_from_disk", lambda: "13.0")
+    name = f"nixl-store-{service}"
+    command = env.backends / "nixl_cu13" / "runtime" / "store" / "bin" / name
+    command.parent.mkdir(parents=True)
+    command.touch()
+    monkeypatch.setattr(sys, "argv", [name, "--help"])
+
+    def execute(path, args):
+        assert path == command and args == [name, "--help"]
+        raise SystemExit(0)
+
+    monkeypatch.setattr(env.utils.os, "execv", execute)
+    with pytest.raises(SystemExit) as exc:
+        getattr(env.utils, f"store_{service}")()
+    assert exc.value.code == 0
+
+
+def test_store_launcher_reports_missing_service(env, monkeypatch):
+    add_backend(env, "nixl_rocm10_1")
+    set_rocm_install(env, "10.1.0")
+    monkeypatch.setattr(env.utils, "detect_cuda_major", env.real_detect_cuda_major)
+    with pytest.raises(SystemExit, match="nixl_rocm10_1 does not include Store"):
+        env.utils.store_nsclient()

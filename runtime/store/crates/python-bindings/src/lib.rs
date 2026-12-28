@@ -15,6 +15,7 @@ use pyo3::prelude::*;
 
 #[pymodule]
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    callback::init(module)?;
     module.add_class::<connector::Connector>()?;
     module.add_class::<results::Status>()?;
     module.add_class::<results::PutResult>()?;

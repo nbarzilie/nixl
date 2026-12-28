@@ -55,12 +55,13 @@ elif [[ -v RUSTFLAGS ]]; then
     export RUSTFLAGS="$RUSTFLAGS --cfg=anodized_panic --cfg=anodized_print"
 fi
 
-# Rebuild from scratch so nixl-sys cannot reuse stubs or a different NIXL install.
+# The manylinux loop shares a fresh Cargo target only across interpreters
+# for the same NIXL install. Standalone calls get their own isolated target.
 parent=$(dirname "$output")
 mkdir -p -- "$parent"
 stage=$(mktemp -d -- "$parent/.store-build.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-export CARGO_TARGET_DIR="$stage/target"
+export CARGO_TARGET_DIR="${NIXL_STORE_WHEEL_TARGET_DIR:-$stage/target}"
 cargo build --release --locked --bins -p nixl-store-manager -p nixl-store-nsclient
 install -D -m 755 -t "$stage/artifacts/bin" \
     "$CARGO_TARGET_DIR/release/nixl-store-manager" \

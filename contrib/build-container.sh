@@ -49,6 +49,7 @@ UCX_SONAME_SUFFIX=${UCX_SONAME_SUFFIX:-}
 PRIVATE_UCX_SONAME_SUFFIX="nixl"
 BUILD_NIXL_EP=${BUILD_NIXL_EP:-true}
 BUILD_NIXL_EP_RUNTIME=${BUILD_NIXL_EP_RUNTIME:-false}
+BUILD_NIXL_STORE=${BUILD_NIXL_STORE:-false}
 OS="ubuntu24"
 NPROC=${NPROC:-$(nproc)}
 GRPC_NPROC=${GRPC_NPROC:-$(nproc)}
@@ -213,6 +214,9 @@ get_options() {
         --build-nixl-ep-runtime)
             BUILD_NIXL_EP_RUNTIME=true
             ;;
+        --build-nixl-store)
+            BUILD_NIXL_STORE=true
+            ;;
         --disable-device-apis)
             BUILD_NIXL_EP=false
             BUILD_NIXL_EP_RUNTIME=false
@@ -362,6 +366,7 @@ show_build_options() {
     fi
     echo "Build NIXL EP v1: $BUILD_NIXL_EP"
     echo "Build NIXL EP runtime: $BUILD_NIXL_EP_RUNTIME"
+    echo "Build NIXL Store: $BUILD_NIXL_STORE"
     if [ "$BUILD_INFINIA" = "true" ]; then
         echo "Infinia DDN plugin: Enabled (image: ${INFINIA_LIBS_IMAGE})"
     else
@@ -409,6 +414,7 @@ UCX_SHA="${ucx_sha}"
 UCX_SONAME_SUFFIX="${UCX_SONAME_SUFFIX}"
 BUILD_NIXL_EP="${BUILD_NIXL_EP}"
 BUILD_NIXL_EP_RUNTIME="${BUILD_NIXL_EP_RUNTIME}"
+BUILD_NIXL_STORE="${BUILD_NIXL_STORE}"
 BUILD_INFINIA="${BUILD_INFINIA}"
 INFINIA_LIBS_IMAGE="${INFINIA_LIBS_IMAGE}"
 BUILD_UCX_SPCX_PLUGIN="${BUILD_UCX_SPCX_PLUGIN}"
@@ -438,6 +444,7 @@ show_help() {
     echo "  [--private-ucx shortcut for --ucx-soname-suffix ${PRIVATE_UCX_SONAME_SUFFIX}; requires a UCX ref with --with-soname-suffix and --enable-module-deepbind]"
     echo "  [--build-nixl-ep build NIXL EP v1 (default: enabled; set BUILD_NIXL_EP=false or pass --disable-device-apis to disable)]"
     echo "  [--build-nixl-ep-runtime build the NIXL EP v2 runtime (requires CUDA 13; default: disabled)]"
+    echo "  [--build-nixl-store include Store in the manylinux wheel (default: disabled)]"
     echo "  [--disable-device-apis disable device API Python/EP builds (NIXL EP v1 and NIXL EP v2 runtime)]"
     echo "  [--build-ucx-spcx-plugin build the UCX spcx external plugin (requires NIXL_SPCX_PLUGIN_REPO_URL in the environment and git access to it) (requires --dockerfile contrib/Dockerfile or contrib/Dockerfile.manylinux; bundled into the wheel only on the manylinux path)]"
     echo "  [--ucx-spcx-plugin-ref git ref of ucx-spcx-plugin to build (default: ${UCX_SPCX_PLUGIN_REF})]"
@@ -490,6 +497,12 @@ BUILD_ARGS+=" --build-arg UCX_REF=$UCX_REF"
 BUILD_ARGS+=" --build-arg UCX_SONAME_SUFFIX=$UCX_SONAME_SUFFIX"
 BUILD_ARGS+=" --build-arg BUILD_NIXL_EP=$BUILD_NIXL_EP"
 BUILD_ARGS+=" --build-arg BUILD_NIXL_EP_RUNTIME=$BUILD_NIXL_EP_RUNTIME"
+if [ "$BUILD_NIXL_STORE" = "true" ]; then
+    if ! grep -q '^ARG BUILD_NIXL_STORE' "$DOCKER_FILE"; then
+        error "ERROR:" "--build-nixl-store requires --dockerfile contrib/Dockerfile.manylinux"
+    fi
+    BUILD_ARGS+=" --build-arg BUILD_NIXL_STORE=true"
+fi
 BUILD_ARGS+=" --build-arg NPROC=$NPROC"
 BUILD_ARGS+=" --build-arg GRPC_NPROC=$GRPC_NPROC"
 BUILD_ARGS+=" --build-arg OS=$OS"

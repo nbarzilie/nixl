@@ -4,7 +4,12 @@
 use crate::{buffer::BufferRef, results::Status};
 use nixl_store_nsconnector::{CopyDestination, CopyFunction, CopyMode, CopySource};
 use nixl_store_types::internal::CopyError;
-use pyo3::{exceptions::PyTypeError, ffi, prelude::*};
+use pyo3::{
+    exceptions::{PyImportError, PyTypeError},
+    ffi,
+    prelude::*,
+    sync::PyOnceLock,
+};
 use std::{
     mem::ManuallyDrop,
     sync::{
@@ -12,6 +17,23 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
+
+static IS_ASYNC_COPY: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+pub(crate) fn init(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    // The same extension loads under nixl_store or the selected NIXL runtime.
+    let name = module.name()?;
+    let package = name
+        .to_str()?
+        .strip_suffix("._native")
+        .ok_or_else(|| PyImportError::new_err("Store extension requires a parent package"))?;
+    IS_ASYNC_COPY.get_or_try_init(module.py(), || {
+        PyModule::import(module.py(), format!("{package}._callback"))?
+            .getattr("is_async_copy")
+            .map(Bound::unbind)
+    })?;
+    Ok(())
+}
 
 struct Callable(ManuallyDrop<Py<PyAny>>);
 impl Drop for Callable {
@@ -92,8 +114,10 @@ pub(crate) fn function(
             "{argument} must be callable or None"
         )));
     }
-    let is_async = PyModule::import(callback.py(), "nixl_store._callback")?
-        .getattr("is_async_copy")?
+    let is_async = IS_ASYNC_COPY
+        .get(callback.py())
+        .ok_or_else(|| PyImportError::new_err("Store callback helper is not initialized"))?
+        .bind(callback.py())
         .call1((callback,))?
         .extract::<bool>()?;
     if is_async {

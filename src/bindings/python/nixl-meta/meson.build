@@ -15,13 +15,17 @@
 
 fs = import('fs')
 
-packages = ['"nixl"']
-if get_option('build_nixl_ep_runtime')
-  packages += '"nixl.runtime"'
-endif
+# The selected backend can provide runtimes independently of EP.
+packages = ['"nixl"', '"nixl.runtime"']
 if get_option('build_nixl_ep')
   packages += '"nixl_ep"'
 endif
+
+store_scripts = '''
+[project.scripts]
+nixl-store-manager = "nixl_meta_utils:store_manager"
+nixl-store-nsclient = "nixl_meta_utils:store_nsclient"
+'''
 
 pyproject_toml = configure_file(
   input: 'pyproject.toml.in',
@@ -29,6 +33,7 @@ pyproject_toml = configure_file(
   configuration: {
     'VERSION': meson.project_version(),
     'PACKAGES': ', '.join(packages),
+    'STORE_SCRIPTS': get_option('store_launchers') ? store_scripts : '',
     'CUTE_EXTRA': get_option('build_cute') ? 'cute = ["nvidia-cutlass-dsl[cu13]==4.5.1"]' : '',
     'WHEEL_DEPS': get_option('release_wheel') \
       ? '"nixl-cu13==' + meson.project_version() + '"' \

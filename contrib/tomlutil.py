@@ -24,6 +24,7 @@ parser.add_argument("--wheel-name", type=str, help="Set the project name")
 parser.add_argument(
     "--build-nixl-ep-runtime", choices=("true", "false"), default="false"
 )
+parser.add_argument("--build-nixl-store", choices=("true", "false"), default="false")
 parser.add_argument("file", type=str, help="The toml file to modify")
 args = parser.parse_args()
 
@@ -41,6 +42,14 @@ if project["name"] == "nixl-cu13" and args.build_nixl_ep_runtime == "true":
         dependencies.append(nvml)
 elif nvml in dependencies:
     dependencies.remove(nvml)
+
+# The intermediate maturin wheel is never installed as a distribution.
+store_dependency = "typing-extensions>=4.6.0"
+if args.build_nixl_store == "true":
+    if store_dependency not in dependencies:
+        dependencies.append(store_dependency)
+elif store_dependency in dependencies:
+    dependencies.remove(store_dependency)
 
 with open(args.file, "w") as f:
     f.write(tomlkit.dumps(doc))

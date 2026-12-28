@@ -335,3 +335,29 @@ def _torch_cuda_version_from_disk() -> str | None:
     except Exception:
         return None
     return getattr(module, "cuda", None)
+
+
+def _run_store(name: str) -> None:
+    try:
+        import nixl.runtime
+    except ImportError as exc:
+        raise SystemExit(f"{name}: {exc}") from exc
+
+    binary = pathlib.Path(nixl.runtime.__path__[0]) / "store" / "bin" / name
+    if not binary.is_file():
+        backend = nixl.runtime._pkg.__name__
+        raise SystemExit(
+            f"{name}: selected NIXL backend {backend} does not include Store"
+        )
+    try:
+        os.execv(binary, [name, *sys.argv[1:]])
+    except OSError as exc:
+        raise SystemExit(f"{name}: cannot run {binary}: {exc}") from exc
+
+
+def store_manager() -> None:
+    _run_store("nixl-store-manager")
+
+
+def store_nsclient() -> None:
+    _run_store("nixl-store-nsclient")

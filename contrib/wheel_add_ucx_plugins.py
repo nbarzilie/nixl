@@ -49,7 +49,11 @@ def extract_wheel(wheel_path):
     temp_dir = tempfile.mkdtemp()
     logger.info("Extracting wheel %s to %s", wheel_path, temp_dir)
     with zipfile.ZipFile(wheel_path, "r") as zip_ref:
-        zip_ref.extractall(temp_dir)
+        # extractall drops executable bits, including those on bundled services.
+        for entry in zip_ref.infolist():
+            path = zip_ref.extract(entry, temp_dir)
+            if not entry.is_dir() and (entry.external_attr >> 16) & 0o111:
+                os.chmod(path, 0o755)
     return temp_dir
 
 

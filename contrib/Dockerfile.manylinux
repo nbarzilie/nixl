@@ -680,6 +680,20 @@ RUN set -e; \
     test -n "$plugin" || { echo "ERROR: libplugin_NVCOMP.so not found" >&2; exit 1; }; \
     LC_ALL=C readelf -d "$plugin" | grep -F 'Shared library: [libnvcomp.so.6]'
 
+# Keep the native layer cached when toggling Store. Only the meta wheel
+# needs to be rebuilt to include the service launchers.
+ARG BUILD_NIXL_STORE="false"
+RUN if [ "$BUILD_NIXL_STORE" = "true" ]; then \
+        set -e; \
+        channel=$(python -c 'import sys, tomlkit; print(tomlkit.load(sys.stdin)["toolchain"]["channel"])' < runtime/store/rust-toolchain.toml); \
+        if [ "$channel" != "$RUST_VERSION" ]; then \
+            echo "NIXL Store requires Rust $channel but the wheel image provides $RUST_VERSION" >&2; \
+            exit 1; \
+        fi; \
+        meson configure build -Dstore_launchers=true; \
+        meson compile -C build build_nixl_meta; \
+    fi
+
 # Create the wheel
 # No need to specifically add path to libcuda.so here, meson finds the stubs and links them
 ARG WHL_PYTHON_VERSIONS="3.10,3.11,3.12,3.13,3.14"
@@ -687,10 +701,16 @@ ARG WHL_PYTHON_VERSIONS="3.10,3.11,3.12,3.13,3.14"
 ARG WHL_TORCH_VERSIONS="2.14,2.15,2.16"
 ARG WHL_PLATFORM="manylinux_2_28_$ARCH"
 RUN IFS=',' read -ra PYTHON_VERSIONS <<< "$WHL_PYTHON_VERSIONS" && \
-    EP_BUILD_FLAGS=() && \
-    if [ "$BUILD_NIXL_EP" = "true" ]; then EP_BUILD_FLAGS+=(--build-nixl-ep); fi && \
-    if [ "$BUILD_NIXL_EP_RUNTIME" = "true" ]; then EP_BUILD_FLAGS+=(--build-nixl-ep-runtime); fi && \
-    if [ "${#EP_BUILD_FLAGS[@]}" -gt 0 ]; then EP_BUILD_FLAGS+=(--torch-versions "$WHL_TORCH_VERSIONS"); fi && \
+    WHEEL_FLAGS=() && \
+    if [ "$BUILD_NIXL_EP" = "true" ]; then WHEEL_FLAGS+=(--build-nixl-ep); fi && \
+    if [ "$BUILD_NIXL_EP_RUNTIME" = "true" ]; then WHEEL_FLAGS+=(--build-nixl-ep-runtime); fi && \
+    if [ "${#WHEEL_FLAGS[@]}" -gt 0 ]; then WHEEL_FLAGS+=(--torch-versions "$WHL_TORCH_VERSIONS"); fi && \
+    if [ "$BUILD_NIXL_STORE" = "true" ]; then \
+        WHEEL_FLAGS+=(--build-nixl-store); \
+        NIXL_STORE_WHEEL_TARGET_DIR=$(mktemp -d) || exit 1; \
+        export NIXL_STORE_WHEEL_TARGET_DIR RUSTUP_TOOLCHAIN="$RUST_VERSION"; \
+        trap 'rm -rf -- "$NIXL_STORE_WHEEL_TARGET_DIR"' EXIT; \
+    fi && \
     rm -rf dist && mkdir -p dist && \
     for PYTHON_VERSION in "${PYTHON_VERSIONS[@]}"; do \
         export PATH=$VIRTUAL_ENV/bin:$PATH && \
@@ -700,7 +720,7 @@ RUN IFS=',' read -ra PYTHON_VERSIONS <<< "$WHL_PYTHON_VERSIONS" && \
             --ucx-plugins-dir /usr/lib64/ucx \
             --nixl-plugins-dir $NIXL_PLUGIN_DIR \
             --output-dir dist \
-            "${EP_BUILD_FLAGS[@]}"; \
+            "${WHEEL_FLAGS[@]}" || exit 1; \
     done
 
 # Meta package wheel, pushed to PyPI alongside the backend wheel.

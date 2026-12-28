@@ -74,7 +74,7 @@ APT_MIRROR_FLAGS=()
 if [ -n "${APT_MIRROR:-}" ] && grep -q -- '--apt-mirror' contrib/build-container.sh; then
   APT_MIRROR_FLAGS=(--apt-mirror "${APT_MIRROR}")
 fi
-BUILD_NIXL_EP_RUNTIME=true ./contrib/build-container.sh \
+BUILD_NIXL_EP_RUNTIME=true BUILD_NIXL_STORE=true ./contrib/build-container.sh \
   --wheel-base "manylinux_${manylinux}" \
   --python-versions "${python_version}" \
   --arch ${arch} \

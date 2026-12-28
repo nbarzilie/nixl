@@ -23,6 +23,7 @@ NIXL_PLUGINS_DIR="/usr/local/nixl/lib/$ARCH-linux-gnu/plugins"
 OUTPUT_DIR="dist"
 BUILD_NIXL_EP="false"
 BUILD_NIXL_EP_RUNTIME="false"
+BUILD_NIXL_STORE="false"
 TORCH_VERSIONS=""
 
 while [[ $# -gt 0 ]]; do
@@ -61,6 +62,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --nixl-plugins-dir: Directory to find NIXL plugins in (default: $NIXL_PLUGINS_DIR)"
             echo "  --build-nixl-ep: Include the NIXL EP example (sm_90 or newer)"
             echo "  --build-nixl-ep-runtime: Include the experimental topology-aware EP runtime (CUDA 13, sm_90 or newer)"
+            echo "  --build-nixl-store: Include the Store bindings and services (NIXL_PREFIX defaults to /usr/local/nixl)"
             echo "  --torch-versions: Comma-separated list of torch versions to build the wheel for (default: $TORCH_VERSIONS)"
             echo "  --help: Show this help message"
             echo ""
@@ -73,6 +75,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --build-nixl-ep-runtime)
             BUILD_NIXL_EP_RUNTIME="true"
+            shift
+            ;;
+        --build-nixl-store)
+            BUILD_NIXL_STORE="true"
             shift
             ;;
         --torch-versions)
@@ -114,7 +120,8 @@ case "$CU_TAG" in
         exit 1
         ;;
 esac
-./contrib/tomlutil.py --wheel-name "$PKG_NAME" --build-nixl-ep-runtime "$BUILD_NIXL_EP_RUNTIME" pyproject.toml
+./contrib/tomlutil.py --wheel-name "$PKG_NAME" --build-nixl-ep-runtime "$BUILD_NIXL_EP_RUNTIME" \
+    --build-nixl-store "$BUILD_NIXL_STORE" pyproject.toml
 
 TORCH_STABLE_INDEX="https://download.pytorch.org/whl/${CU_TAG}"
 TORCH_NIGHTLY_INDEX="https://download.pytorch.org/whl/nightly/${CU_TAG}"
@@ -238,6 +245,7 @@ destroy_torch_venv() {
 build_wheel() {
     local OUT_DIR=$1
     local VER=${2:-}
+    local with_store=${3:-false}
 
     local VENV_PATH
     VENV_PATH=$(venv_path "$VER")
@@ -255,6 +263,9 @@ build_wheel() {
 
     echo "=== Provisioning ${VENV_PATH} (python ${PYTHON_VERSION}${VER:+, torch ${VER} [${CHANNEL}]}) ==="
     uv pip install --python "$VENV_PATH/bin/python" "${BUILD_DEPS[@]}"
+    if [[ "$with_store" == true ]]; then
+        uv pip install --python "$VENV_PATH/bin/python" -c runtime/store/python/requirements-dev.txt maturin
+    fi
     # Toolchain evidence for the CI build manifest; never fatal.
     mkdir -p build-info && uv pip list --python "$VENV_PATH/bin/python" --format json \
         > "build-info/pip-py${PYTHON_VERSION}-torch${VER:-base}.json" || true
@@ -284,6 +295,12 @@ build_wheel() {
         BUILD_ARGS+=("-Csetup-args=-Dnvcomp_path=$NVCOMP_HOME")
     fi
     uv build "${BUILD_ARGS[@]}"
+
+    if [[ "$with_store" == true ]]; then
+        ./runtime/store/scripts/build-wheel-artifacts.sh \
+            "${NIXL_PREFIX:-/usr/local/nixl}" "$VENV_PATH/bin/python" "$TMP_DIR/store"
+        python ./contrib/wheel_add_store.py "$(get_wheel_path "$OUT_DIR")" "$TMP_DIR/store"
+    fi
 
     deactivate
     # torch + nvidia-* in each venv is several GB; tear down so the docker
@@ -339,7 +356,8 @@ if [[ "$BUILD_NIXL_EP" == "true" || "$BUILD_NIXL_EP_RUNTIME" == "true" ]]; then
 
     FIRST_TORCH="${TORCH_ARRAY[0]}"
     echo "=== Building wheel with torch ${FIRST_TORCH} ==="
-    build_wheel "$TMP_DIR" "$FIRST_TORCH"
+    # Only the base wheel survives the multi-Torch merge. Store has no Torch ABI.
+    build_wheel "$TMP_DIR" "$FIRST_TORCH" "$BUILD_NIXL_STORE"
     repair_wheel "$TMP_DIR" "$TMP_DIR/dist"
     BASE_WHL=$(get_wheel_path "$TMP_DIR/dist")
 
@@ -377,7 +395,7 @@ if [[ "$BUILD_NIXL_EP" == "true" || "$BUILD_NIXL_EP_RUNTIME" == "true" ]]; then
 
     cp "$BASE_WHL" "$OUTPUT_DIR"
 else
-    build_wheel "$TMP_DIR"
+    build_wheel "$TMP_DIR" "" "$BUILD_NIXL_STORE"
     repair_wheel "$TMP_DIR" "$TMP_DIR/dist"
     cp "$(get_wheel_path "$TMP_DIR/dist")" "$OUTPUT_DIR"
 fi
