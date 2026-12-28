@@ -725,3 +725,20 @@ RUN IFS=',' read -ra PYTHON_VERSIONS <<< "$WHL_PYTHON_VERSIONS" && \
 
 # Meta package wheel, pushed to PyPI alongside the backend wheel.
 RUN cp build/src/bindings/python/nixl-meta/nixl*.whl dist/
+
+# Check each final wheel pair on its build architecture, without a GPU or Torch.
+RUN if [ "$BUILD_NIXL_STORE" = "true" ]; then \
+        set -e; \
+        shopt -s failglob; \
+        check_dir=$(mktemp -d); \
+        trap 'rm -rf -- "$check_dir"' EXIT; \
+        IFS=',' read -ra versions <<< "$WHL_PYTHON_VERSIONS"; \
+        for version in "${versions[@]}"; do \
+            venv="$check_dir/$version"; \
+            uv venv --python "$version" "$venv"; \
+            uv pip install --python "$venv/bin/python" numpy 'typing-extensions>=4.6.0'; \
+            uv pip install --python "$venv/bin/python" --no-cache --no-index --no-deps \
+                dist/nixl-*-py3-none-any.whl dist/nixl_cu13-*-cp${version//./}-*.whl; \
+            "$venv/bin/python" -I contrib/check_store_wheel.py; \
+        done; \
+    fi
