@@ -9,19 +9,8 @@ if [[ $# != 1 ]]; then
 fi
 prefix=$(realpath -e "$1")
 ucx_prefix=$(realpath -e "${UCX_INSTALL_DIR:-$prefix}")
-multiarch=$(gcc -print-multiarch)
-
-libdir_for() {
-    local dir
-    for dir in "$1/lib/$multiarch" "$1/lib" "$1/lib64"; do
-        if [[ -f "$dir/$2" ]]; then
-            echo "$dir"
-            return
-        fi
-    done
-    echo "Missing $2 under $1" >&2
-    return 1
-}
+# shellcheck source-path=SCRIPTDIR
+source "$(dirname "${BASH_SOURCE[0]}")/libdir.sh"
 
 nixl_lib=$(libdir_for "$prefix" libnixl.so)
 ucx_lib=$(libdir_for "$ucx_prefix" libucp.so)

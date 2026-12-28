@@ -4,8 +4,10 @@
 # Anodized `#[spec]` conditions are checked at run time only when
 # `anodized_panic` is set; without it they compile but are never evaluated.
 # `anodized_print` prints each failing condition's source to stderr before
-# the panic, whose own message names only the kind of check. A RUSTFLAGS
-# environment variable replaces this setting entirely, so add both cfgs
-# there too when setting RUSTFLAGS.
-[build]
+# the panic, whose own message names only the kind of check.
+#
+# Cargo combines matching target rules, so a builder's target-specific
+# flags keep these checks. RUSTFLAGS and CARGO_ENCODED_RUSTFLAGS override
+# all target rules and must include both cfgs themselves.
+[target.'cfg(target_os = "linux")']
 rustflags = ["--cfg", "anodized_panic", "--cfg", "anodized_print"]
