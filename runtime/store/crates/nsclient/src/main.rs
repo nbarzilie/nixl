@@ -13,6 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#[cfg(nixl_build_info)]
 mod build_info;
 
 use std::error::Error;
@@ -127,6 +128,7 @@ async fn main() -> ExitCode {
     abort_on_panic("nsclient");
     init_tracing("nsclient");
     // Check before Clap handles --version, including in installed-wheel CI.
+    #[cfg(nixl_build_info)]
     if let Err(reason) = build_info::check() {
         eprintln!("{reason}. Reinstall matching NIXL components.");
         return ExitCode::FAILURE;
